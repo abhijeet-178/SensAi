@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { BarLoader } from "react-spinners";
+
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -10,124 +12,287 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  RadioGroup,
+  RadioGroupItem,
+} from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
-import { BarLoader } from "react-spinners";
-import QuizResult from "./quiz-resulr"; // make sure this is correct
+
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+import QuizResult from "./quiz-result";
+
+const LANGUAGES = [
+  "JavaScript",
+  "TypeScript",
+  "React",
+  "Node.js",
+  "Express.js",
+  "MongoDB",
+  "SQL",
+  "Java",
+  "Python",
+  "C",
+  "C++",
+  "C#",
+  "Go",
+  "Rust",
+  "PHP",
+];
 
 export default function Quiz() {
-  const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [answers, setAnswers] = useState([]);
+  const [language, setLanguage] = useState("");
+
   const [quizData, setQuizData] = useState(null);
   const [resultData, setResultData] = useState(null);
-  const [generatingQuiz, setGeneratingQuiz] = useState(false);
-  const [savingResult, setSavingResult] = useState(false);
-  const [showExplanation, setShowExplanation] = useState(false);
+
+  const [currentQuestion, setCurrentQuestion] = useState(0);
+
+  const [answers, setAnswers] = useState([]);
+
+  const [generatingQuiz, setGeneratingQuiz] =
+    useState(false);
+
+  const [savingResult, setSavingResult] =
+    useState(false);
+
+  const [showExplanation, setShowExplanation] =
+    useState(false);
+
+  // ================================
+  // Generate Quiz
+  // ================================
 
   const generateQuizFn = async () => {
+    if (!language) {
+      toast.error("Please select a language.");
+      return;
+    }
+
     setGeneratingQuiz(true);
+
     try {
-      const res = await fetch("/api/quiz");
+      const res = await fetch(
+        `/api/quiz?language=${encodeURIComponent(language)}`
+      );
+
       const data = await res.json();
 
-      if (!res.ok) throw new Error(data.error || "Quiz generation failed");
+      if (!res.ok) {
+        throw new Error(
+          data.error || "Failed to generate quiz."
+        );
+      }
 
       setQuizData(data);
       setAnswers(new Array(data.length).fill(null));
       setCurrentQuestion(0);
+      setShowExplanation(false);
+      setResultData(null);
     } catch (error) {
+      console.error(error);
       toast.error(error.message);
     } finally {
       setGeneratingQuiz(false);
     }
   };
 
-  const saveQuizResultFn = async (quizData, answers, score) => {
+  // ================================
+  // Save Quiz
+  // ================================
+
+  const saveQuizResultFn = async (
+    quiz,
+    userAnswers,
+    score
+  ) => {
     setSavingResult(true);
+
     try {
       const res = await fetch("/api/quiz/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quizData, answers, score }),
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          quizData: quiz,
+          answers: userAnswers,
+          score,
+        }),
       });
 
       const data = await res.json();
 
-      if (!res.ok) throw new Error(data.error || "Failed to save result");
+      if (!res.ok) {
+        throw new Error(
+          data.error || "Failed to save result."
+        );
+      }
 
       setResultData(data);
-      toast.success("Quiz completed!");
+
+      toast.success("Quiz completed successfully!");
     } catch (error) {
-      toast.error(error.message || "Failed to save quiz results");
+      console.error(error);
+      toast.error(error.message);
     } finally {
       setSavingResult(false);
     }
   };
 
-  const handleAnswer = (answer) => {
-    const newAnswers = [...answers];
-    newAnswers[currentQuestion] = answer;
-    setAnswers(newAnswers);
+  // ================================
+  // Handle Answer
+  // ================================
+
+  const handleAnswer = (value) => {
+    const updatedAnswers = [...answers];
+    updatedAnswers[currentQuestion] = value;
+
+    setAnswers(updatedAnswers);
   };
+
+  // ================================
+  // Score
+  // ================================
+
+  const calculateScore = () => {
+    let correct = 0;
+
+    answers.forEach((answer, index) => {
+      if (answer === quizData[index].correctAnswer) {
+        correct++;
+      }
+    });
+
+    return Number(
+      ((correct / quizData.length) * 100).toFixed(1)
+    );
+  };
+
+  // ================================
+  // Finish Quiz
+  // ================================
+
+  const finishQuiz = async () => {
+    const score = calculateScore();
+
+    await saveQuizResultFn(
+      quizData,
+      answers,
+      score
+    );
+  };
+
+  // ================================
+  // Next Question
+  // ================================
 
   const handleNext = () => {
     if (currentQuestion < quizData.length - 1) {
-      setCurrentQuestion(currentQuestion + 1);
+      setCurrentQuestion((prev) => prev + 1);
       setShowExplanation(false);
     } else {
       finishQuiz();
     }
   };
 
-  const calculateScore = () => {
-    let correct = 0;
-    answers.forEach((answer, index) => {
-      if (answer === quizData[index].correctAnswer) {
-        correct++;
-      }
-    });
-    return (correct / quizData.length) * 100;
-  };
-
-  const finishQuiz = async () => {
-    const score = calculateScore();
-    await saveQuizResultFn(quizData, answers, score);
-  };
+  // ================================
+  // Start New Quiz
+  // ================================
 
   const startNewQuiz = () => {
+    setQuizData(null);
+    setResultData(null);
     setCurrentQuestion(0);
     setAnswers([]);
     setShowExplanation(false);
-    setResultData(null);
-    generateQuizFn();
   };
 
+  // ================================
+  // Loading
+  // ================================
+
   if (generatingQuiz) {
-    return <BarLoader className="mt-4" width={"100%"} color="gray" />;
+    return (
+      <BarLoader
+        width={"100%"}
+        color="gray"
+        className="mt-4"
+      />
+    );
   }
 
+  // ================================
+  // Result Screen
+  // ================================
+  console.log("resultData:", resultData);
   if (resultData) {
     return (
       <div className="mx-2">
-        <QuizResult result={resultData} onStartNew={startNewQuiz} />
+        <QuizResult
+          result={resultData}
+          onStartNew={startNewQuiz}
+        />
       </div>
     );
   }
+    // ================================
+  // Language Selection Screen
+  // ================================
 
   if (!quizData) {
     return (
       <Card className="mx-2">
         <CardHeader>
-          <CardTitle>Ready to test your knowledge?</CardTitle>
+          <CardTitle>
+            Ready to test your knowledge?
+          </CardTitle>
         </CardHeader>
-        <CardContent>
+
+        <CardContent className="space-y-4">
           <p className="text-muted-foreground">
-            This quiz contains 10 questions specific to your industry and
-            skills. Take your time and choose the best answer for each question.
+            This quiz contains 10 technical interview
+            questions. Select a programming language
+            before starting.
           </p>
+
+          <div className="space-y-2">
+            <Label>Programming Language</Label>
+
+            <Select
+              value={language}
+              onValueChange={setLanguage}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select Language" />
+              </SelectTrigger>
+
+              <SelectContent>
+                {LANGUAGES.map((lang) => (
+                  <SelectItem
+                    key={lang}
+                    value={lang}
+                  >
+                    {lang}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </CardContent>
+
         <CardFooter>
-          <Button onClick={generateQuizFn} className="w-full">
+          <Button
+            className="w-full"
+            onClick={generateQuizFn}
+            disabled={!language}
+          >
             Start Quiz
           </Button>
         </CardFooter>
@@ -137,53 +302,98 @@ export default function Quiz() {
 
   const question = quizData[currentQuestion];
 
+  // ================================
+  // Quiz Screen
+  // ================================
+
   return (
     <Card className="mx-2">
       <CardHeader>
-        <CardTitle>
-          Question {currentQuestion + 1} of {quizData.length}
-        </CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle>
+            Question {currentQuestion + 1} of{" "}
+            {quizData.length}
+          </CardTitle>
+
+          <span className="text-sm font-semibold text-blue-600">
+            {language}
+          </span>
+        </div>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <p className="text-lg font-medium">{question.question}</p>
+
+      <CardContent className="space-y-6">
+        <h2 className="text-lg font-semibold">
+          {question.question}
+        </h2>
+
         <RadioGroup
+          value={answers[currentQuestion] || ""}
           onValueChange={handleAnswer}
-          value={answers[currentQuestion]}
-          className="space-y-2"
+          className="space-y-3"
         >
           {question.options.map((option, index) => (
-            <div key={index} className="flex items-center space-x-2">
-              <RadioGroupItem value={option} id={`option-${index}`} />
-              <Label htmlFor={`option-${index}`}>{option}</Label>
+            <div
+              key={index}
+              className="flex items-center space-x-2 rounded-md border p-3"
+            >
+              <RadioGroupItem
+                id={`option-${index}`}
+                value={option}
+              />
+
+              <Label
+                htmlFor={`option-${index}`}
+                className="cursor-pointer flex-1"
+              >
+                {option}
+              </Label>
             </div>
           ))}
         </RadioGroup>
 
         {showExplanation && (
-          <div className="mt-4 p-4 bg-muted rounded-lg">
-            <p className="font-medium">Explanation:</p>
-            <p className="text-muted-foreground">{question.explanation}</p>
+          <div className="rounded-lg border bg-muted p-4">
+            <h3 className="font-semibold mb-2">
+              Explanation
+            </h3>
+
+            <p className="text-muted-foreground">
+              {question.explanation}
+            </p>
           </div>
         )}
       </CardContent>
+
       <CardFooter className="flex justify-between">
-        {!showExplanation && (
+        {!showExplanation ? (
           <Button
-            onClick={() => setShowExplanation(true)}
             variant="outline"
-            disabled={!answers[currentQuestion]}
+            onClick={() =>
+              setShowExplanation(true)
+            }
+            disabled={
+              !answers[currentQuestion]
+            }
           >
             Show Explanation
           </Button>
+        ) : (
+          <div />
         )}
+
         <Button
           onClick={handleNext}
-          disabled={!answers[currentQuestion] || savingResult}
-          className="ml-auto"
+          disabled={
+            !answers[currentQuestion] ||
+            savingResult
+          }
         >
-          {savingResult ? "Saving..." : currentQuestion < quizData.length - 1
-            ? "Next Question"
-            : "Finish Quiz"}
+          {savingResult
+            ? "Saving..."
+            : currentQuestion ===
+              quizData.length - 1
+            ? "Finish Quiz"
+            : "Next Question"}
         </Button>
       </CardFooter>
     </Card>

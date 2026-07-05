@@ -1,13 +1,28 @@
-// app/api/quiz/route.ts
 import { NextResponse } from "next/server";
-import { generateQuiz } from "@/actions/interview"; // server-only function
+import { generateQuiz } from "@/actions/interview";
 
-export async function GET() {
+export async function GET(req) {
   try {
-    const quiz = await generateQuiz();
-    return NextResponse.json(quiz);
+    const { searchParams } = new URL(req.url);
+
+    const language =
+      searchParams.get("language") || "JavaScript";
+
+    const quiz = await generateQuiz(language);
+
+    return NextResponse.json(quiz, {
+      status: 200,
+    });
   } catch (error) {
-    console.error("Error generating quiz:", error);
-    return NextResponse.json({ error: "Failed to generate quiz" }, { status: 500 });
+    console.error("Quiz API Error:", error);
+
+    return NextResponse.json(
+      {
+        error: error.message || "Failed to generate quiz",
+      },
+      {
+        status: 500,
+      }
+    );
   }
 }
