@@ -236,6 +236,9 @@ export async function getAssessments() {
       where: {
         userId: user.id,
       },
+      include: {
+        questions: true,
+      },
       orderBy: {
         createdAt: "desc",
       },
